@@ -1,91 +1,101 @@
-# NetWatch
+# CTF toolkit: syslog triage and Windows memory forensics
 
-A home-lab pipeline that turns network attack alerts into a database table and a dashboard. A Suricata sensor watches traffic, its alerts travel through Kafka into Postgres, and Grafana reads them.
+Built during two incident-response CTF challenges, run from Ubuntu on WSL. All scripts are plain bash. Run them with `bash script.sh` (no `#!` line, so zsh never touches a `!`).
 
-I am building it one stage at a time on a Windows 11 laptop, so each stage is tested before the next one starts. Everything uses free tools with low memory limits.
+## Setup (once)
 
-**Status: working end to end.** A live sensor feeds real alerts through Kafka into Postgres, and a Grafana dashboard shows them. A port scan and a burst of SSH connections, both run by me against my own lab, were detected and stored. These are simple tests from one machine, so this is a working proof and not a measure of coverage.
+1. Download and unzip `ctf_toolkit.zip` anywhere in Windows (for example Downloads).
+2. In WSL, copy the scripts to your home folder:
 
-Full write-up with screenshots, configuration, and a page on everything that went wrong: https://www.bytayo.com/labs/netwatch/
+   ```bash
+   mkdir -p ~/ctf_toolkit
+   cp /mnt/c/Users/tayo/Downloads/ctf_toolkit/*.sh ~/ctf_toolkit/
+   ```
 
-## How it works
+   (Adjust the source path to where you unzipped them. Scripts keep their data in `~`, so they work from any folder.)
+3. Install the tools:
 
-```text
-Sensor VM            Windows host (Docker Desktop)
----------            ----------------------------------------------------------------
-Suricata  ->  SSH pull  ->  eve.json  ->  shipper  ->  Kafka  ->  consumer  ->  Postgres  ->  Grafana
-(detects)    (copies)      (log file)    (tails it)   (holds)    (writes)      (stores)     (shows)
+   ```bash
+   sudo apt update && sudo apt install -y p7zip-full python3 python3-venv python3-pip
+   ```
+
+## Challenge 1: syslog, compromised Linux workstation
+
+**Task:** the workstation was flagged for suspicious network activity; submit the process ID (PID) involved.
+
+**Method:**
+
+1. Find and copy the log (a syslog file in Windows Downloads appears under `/mnt/c/Users/<name>/Downloads`).
+2. Rank every `process[PID]` by how many log lines it wrote. A service like `sshd` forks a new PID per connection, so many one-line `sshd` PIDs are normal.
+3. Look for processes that should not be writing to syslog. Here `bash[2703]` wrote 5 lines.
+4. Search for download-and-execute indicators. The `bash[2703]` lines contained `curl`, `/tmp/` and `chmod`, which is the classic pattern: download a file, drop it in /tmp, make it executable, run it.
+5. Re-read the question wording. "Process that downloaded" and "process that ran the payload" can be different PIDs.
+
+**Run it:**
+
+```bash
+bash ~/ctf_toolkit/syslog_triage.sh /mnt/c/Users/tayo/Downloads/syslog
+bash ~/ctf_toolkit/syslog_triage.sh /mnt/c/Users/tayo/Downloads/syslog 2703   # also print that PID's lines
 ```
 
-| Part | What it does |
+**Lead PID:** `bash[2703]`. You reported getting the PID; I did not see the final log lines or the accepted answer, so treat this as the lead, not a verified result.
+
+## Challenge 2: Windows memory image, find the hidden item
+
+**Task:** a second workstation on the same network behaved oddly; its RAM was captured. Download the dump (`.7z`), the archive checksum (`.7z.sha1sum`) and the extracted-image checksum (`.raw.sha1sum`), verify them, and submit the full name (path) of the hidden item.
+
+**Method:**
+
+1. `mem_step1_verify.sh`: check the `.7z` hash, extract, check the `.raw` hash. Both must say `MATCH` before you trust the image.
+2. `mem_step2_setup_vol.sh`: install Volatility 3 and run `windows.info` to identify the image (Windows confirmed, symbols download on first run).
+3. `mem_step3_hidden.sh`: compare `windows.pslist` (the OS's own process list) with `windows.psscan` (scans raw memory). A process in psscan but not pslist, with no exit time, is a hidden candidate. Run `psxview` as a second opinion.
+4. Triage by hand. Step 3 produced several candidates, so the filter alone does not name the answer. `client.exe` stood out: PID 4264, parent PID 4688, and a non-standard program name.
+5. `mem_step4_find_path.sh client.exe`: confirms whether it is missing from pslist and uses `windows.filescan` to find the file object. Memory showed `\Windows\System32\client.exe`.
+6. Add the drive letter if the question wants it: `C:\Windows\System32\client.exe`.
+
+**Run it:**
+
+```bash
+bash ~/ctf_toolkit/mem_step1_verify.sh
+bash ~/ctf_toolkit/mem_step2_setup_vol.sh
+bash ~/ctf_toolkit/mem_step3_hidden.sh
+bash ~/ctf_toolkit/mem_step4_find_path.sh client.exe
+```
+
+**Answer submitted:** `C:\Windows\System32\client.exe`. One gap: I never saw the `pslist` check for `client.exe` come back (step 4 prints a clear VERDICT line for it), and I do not know whether the site accepted the answer.
+
+## Quick reference
+
+| Goal | Command |
 | --- | --- |
-| Suricata | Inspects traffic and writes one JSON line per alert to `eve.json`. Version 7.0 in a container for packet-capture replay, and version 8.0 on the live sensor VM |
-| Pull script | `pull-sensor.ps1` streams the sensor's `eve.json` to the host over SSH, using a key that is restricted to that one command |
-| Shipper | `shipper/ship.py` follows `eve.json` and sends alert lines to Kafka |
-| Kafka | Apache Kafka 4.3.1, one node in KRaft mode, holding alerts between the shipper and the consumer |
-| Consumer | `consumer/consume.py` reads the topic in batches and writes to Postgres, skipping duplicates |
-| Postgres | PostgreSQL 16 with an `alerts` table |
-| Grafana | Bound to `127.0.0.1` and connected as a read-only database user. The dashboard in `grafana/netwatch-dashboard.json` has eight panels and hides decoder warnings |
+| Count lines per process | `grep -oE '[A-Za-z0-9_./@-]+\[[0-9]+\]:' FILE \| sort \| uniq -c \| sort -rn \| head` |
+| All lines for one PID | `grep -F -e 'name[PID]' FILE` |
+| Download/execute clues | `grep -iE 'curl\|wget\|/tmp/\|chmod\|/dev/tcp\|nc -' FILE` |
+| Identify a Windows image | `vol -f IMAGE windows.info` |
+| Normal process list | `vol -f IMAGE windows.pslist` |
+| Memory-scan process list | `vol -f IMAGE windows.psscan` |
+| Cross-check process views | `vol -f IMAGE windows.psxview` (name varies by version; step 2 lists yours) |
+| Injected code | `vol -f IMAGE windows.malfind` |
+| Network connections | `vol -f IMAGE windows.netscan` |
+| File objects (full paths) | `vol -f IMAGE windows.filescan` |
 
-## Stages
+Plugin names change between Volatility 3 versions. `~/memforensics/windows_plugins.txt` (written by step 2) lists the exact names in your install.
 
-| Stage | What it adds | Status |
+## Problems we hit, and the fixes
+
+| Symptom | Cause | Fix |
 | --- | --- | --- |
-| 1 | Postgres and Grafana, with a read-only database user | Done |
-| 2 | Suricata replaying a packet capture, with the Emerging Threats rules | Done |
-| 3 | Kafka and a shipper that sends new alerts into it | Done |
-| 4 | A consumer that writes alerts to Postgres without duplicates | Done |
-| 5 | A live Suricata sensor on its own Linux VM | Done, with two real detections |
-| 6 | Attack tests against my own lab: a port scan and rapid SSH connections | Done. Both were detected and stored |
-| 7 | The Grafana dashboard, and a pull that starts when I sign in | Done. The sign-in start has not been tried after a real restart |
+| `zsh: event not found: 0` | zsh reads `!` as history expansion (`[!0-9]`, `#!`) | Use `[^0-9]`, drop the `#!` line, run with `bash file.sh`, or `unsetopt BANG_HIST` |
+| Prompt stuck at `heredoc>` | The closing `EOF` line was lost in the paste | Type `EOF` and Enter, or cancel with Ctrl+C and paste again |
+| `unexpected EOF while looking for matching "` | Long paste was cut off mid-line | Paste scripts in parts of about 45 lines, or use these files instead |
+| `No 7-Zip tool found` | p7zip not installed | `sudo apt install -y p7zip-full` |
+| `ensurepip is not available` | python3-venv missing, leaves a broken `~/vol3-env` | `sudo apt install -y python3-venv python3-pip`; step 2 now removes the broken folder itself |
+| `A required file is missing` | Downloads not saved where the script searches | Save to Windows Downloads or pass the three paths as arguments |
+| Several "strong" hidden candidates, some with normal names like `svchost.exe` | Exited processes can be mistaken for hidden ones if the ExitTime column was not parsed (step 3 now prints a WARNING when that happens) | Check exit times with `grep -i NAME ~/memforensics/psscan.csv`, then triage: odd name or folder, odd parent, creation time out of line |
+| Name looks cut off | Windows keeps only 15 characters of the image name | Use `filescan` (step 4) for the full path |
 
-## What is proven and what is not
+## Reminders
 
-Proven:
-- Alerts move reliably from `eve.json` to Postgres, with no loss and no duplicates, including after restarts.
-- The database users are separated: `grafana_reader` can only `SELECT`, and `netwatch_writer` can only `INSERT` into `alerts`.
-- The live sensor captured traffic with no dropped packets, and real detections reached the database.
-- An Nmap SYN scan against the sensor raised the `ET SCAN NMAP -sS window 1024` count from 1 to 2 within 30 seconds, and eight quick failed SSH connections raised `ET SCAN Potential SSH Scan` from 0 to 1. Both travelled the whole pipeline.
-- The dashboard's first tile and its Recent alerts table agree: 13 real alerts over 24 hours.
-
-Not proven yet:
-- Coverage. Every test was a simple attack run by me from one lab machine against one sensor.
-- A real password-guessing tool. The SSH rule looks for a burst of connections to port 22, and I have not run a guessing tool.
-- The pull starting at sign-in after a real Windows restart. I started the same scheduled task by hand and it worked.
-- The dashboard separating replayed alerts from live ones. Both are in the same table and the dashboard does not tell them apart yet.
-- Memory use with the live pull and the dashboard running. I measured it only for the replay stage.
-
-## Files
-
-| Path | Purpose |
-| --- | --- |
-| `docker-compose.yml` | The services and their memory limits |
-| `.env.example` | The names of the settings the stack needs, with no real values |
-| `init.sql` | Creates the `alerts` table the first time the database starts |
-| `migrate-stage4.sql` | Makes address columns optional and adds the fields the consumer uses. Safe to run more than once |
-| `create-writer.ps1` | Creates the `netwatch_writer` user and adds its password to `.env` without printing it |
-| `create-sensor-vm.ps1` | Builds the Hyper-V VM for the live sensor |
-| `pull-sensor.ps1` | Pulls the sensor's alert log to the host and reconnects if the link drops |
-| `install-pull-task.ps1` | Registers a Windows scheduled task that runs the pull hidden when you sign in |
-| `import-dashboard.ps1` | Imports the dashboard into Grafana through its API. Reads the admin login from your local `.env` and never prints it |
-| `grafana/netwatch-dashboard.json` | The dashboard: four number tiles, one chart, three tables. The data source is chosen at import time |
-| `consumer/` | The Kafka-to-Postgres service |
-| `shipper/` | The `eve.json`-to-Kafka service |
-| `suricata-rules/local.rules` | Two test rules, one for ICMP echo requests and one for DNS queries |
-
-## Getting started
-
-1. Copy `.env.example` to `.env` and fill in your own passwords. Use letters and numbers only, at least 12 characters.
-2. Start the stack with `docker compose up -d`.
-3. To replay a capture, run the Suricata service, which sits behind the `replay` profile: `docker compose --profile replay up suricata-replay`.
-4. For live capture, build the sensor VM, install Suricata on it, and run `pull-sensor.ps1`. The write-up above walks through each step.
-5. To start the pull when you sign in, run `install-pull-task.ps1`. To stop it, stop the task first with `Stop-ScheduledTask -TaskName NetWatch-Pull`, because the loop starts a new connection within five seconds if only `ssh` is ended.
-6. To load the dashboard, run `import-dashboard.ps1` with Grafana up. You need a PostgreSQL data source that connects as the read-only user.
-
-## Security notes
-
-- Postgres and Kafka publish no ports. Only Grafana is published, and only on `127.0.0.1`.
-- Passwords live in `.env`, which is ignored by git. Never commit it.
-- The sensor's pull key is locked to a single command, so it cannot open a shell or forward a port.
-- The decoder warnings Suricata raises on malformed packets are stored but flagged, so they do not look like attacks.
-- Only run attack tests against machines you own.
+- Treat the memory image as untrusted data: analyze it with tools, never run anything from it.
+- Process IDs get reused, so the step 3 comparison matches on PID alone. Verify a candidate by name and times before submitting.
+- Always read the question's wording: PID vs name vs path, with or without a drive letter.

@@ -1,0 +1,2 @@
+alert icmp any any -> any any (msg:"NETWATCH TEST: ICMP echo request"; itype:8; sid:9000001; rev:1;)
+alert udp any any -> any 53 (msg:"NETWATCH TEST: DNS query"; sid:9000002; rev:1;)

@@ -1,0 +1,28 @@
+# Secrets. Never commit these.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_*
+netwatch_sensor*
+
+# Captured and generated traffic data
+suricata-logs/
+pcaps/
+*.pcap
+*.pcapng
+*.etl
+eve*.json
+*.log
+
+# Local data folders and Python leftovers
+pgdata/
+grafana-data/
+__pycache__/
+*.pyc
+.venv/
+
+# OS files
+Thumbs.db
+.DS_Store
