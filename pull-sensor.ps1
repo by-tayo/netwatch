@@ -1,8 +1,9 @@
-﻿# pull-sensor.ps1 - streams alerts from the netwatch-sensor VM into suricata-logs\eve.json
+﻿# Replace <SENSOR_IP> with the address of your sensor VM before running this script.
+# pull-sensor.ps1 - streams alerts from the netwatch-sensor VM into suricata-logs\eve.json
 $dir = $PSScriptRoot; if (-not $dir) { $dir = (Get-Location).Path }
 $key = Join-Path $env:USERPROFILE '.ssh\netwatch_sensor'
 $out = Join-Path $dir 'suricata-logs\eve.json'
-$sensor = 'bytayo@10.10.20.50'
+$sensor = 'bytayo@<SENSOR_IP>'
 if (-not (Test-Path $key)) { Write-Host "Key not found: $key"; return }
 if (-not (Test-Path (Split-Path $out))) { Write-Host "Folder not found: $(Split-Path $out)"; return }
 if (($key -match '\s') -or ($out -match '\s')) { Write-Host "A path contains spaces - this script needs paths without spaces."; return }

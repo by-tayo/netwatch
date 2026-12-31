@@ -1,0 +1,84 @@
+# docker-compose.wifi.yml
+# Add-on for NetWatch: run Suricata on short capture files of the laptop's own Wi-Fi traffic.
+# It never starts by itself (profile "wifi") and does not change docker-compose.yml.
+#
+# Start (after wifi-live.ps1 has produced a first file):
+#   docker compose -f docker-compose.yml -f docker-compose.wifi.yml --profile wifi up -d suricata-wifi shipper-wifi traffic-consumer
+# Stop:
+#   docker compose -f docker-compose.yml -f docker-compose.wifi.yml --profile wifi stop suricata-wifi shipper-wifi traffic-consumer
+#
+# Notes
+# - Separate log folder, because the sensor pull and the replay both write suricata-logs\eve.json.
+# - The second shipper sends to the same Kafka topic. The consumer already skips duplicates.
+# - Alerts named "SURICATA ..." (checksum and decoder warnings, thousands per few minutes when capturing
+#   on the laptop's own adapter) are not shipped. Real signatures (ET ...) still are.
+# - Normal traffic (connection summaries, DNS lookups, TLS server names) goes to a second Kafka topic,
+#   suricata-traffic, and the traffic-consumer service stores it in the traffic table.
+# - My two NETWATCH TEST rules are NOT loaded here: they would alert on every ping and DNS lookup.
+
+services:
+  suricata-wifi:
+    image: jasonish/suricata:7.0
+    profiles: ["wifi"]
+    restart: "no"
+    mem_limit: 2g
+    command:
+      - suricata
+      - -c
+      - /etc/suricata/suricata.yaml
+      - -r
+      - /pcaps/wifi-ready
+      - --pcap-file-continuous
+      - -l
+      - /var/log/suricata
+      - -k
+      - none
+      - -v
+    networks:
+      - netwatch-net
+    volumes:
+      - ./pcaps/wifi-ready:/pcaps/wifi-ready:ro
+      - ./suricata-logs-wifi:/var/log/suricata
+      - suricata_lib:/var/lib/suricata
+
+  shipper-wifi:
+    build: ./shipper
+    profiles: ["wifi"]
+    restart: "no"
+    mem_limit: 128m
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_TOPIC: suricata-alerts
+      EVE_PATH: /logs/eve.json
+      SKIP_SIGNATURE_PREFIX: "SURICATA "
+      TRAFFIC_TOPIC: suricata-traffic
+      TRAFFIC_TYPES: "flow,dns,tls"
+    volumes:
+      - ./suricata-logs-wifi:/logs:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - netwatch-net
+
+  traffic-consumer:
+    build: ./traffic-consumer
+    profiles: ["wifi"]
+    restart: "no"
+    mem_limit: 128m
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_TOPIC: suricata-traffic
+      KAFKA_GROUP: netwatch-traffic
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: netwatch
+      PGUSER: netwatch_writer
+      PGPASSWORD: ${NETWATCH_WRITER_PASSWORD:?Run create-writer.ps1 first}
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - netwatch-net

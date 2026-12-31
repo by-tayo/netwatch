@@ -8,6 +8,16 @@ from confluent_kafka import Producer
 KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "kafka:9092")
 KAFKA_TOPIC = os.getenv("KAFKA_TOPIC", "suricata-alerts")
 EVE_PATH = os.getenv("EVE_PATH", "/logs/eve.json")
+# Optional: alerts whose signature starts with this text are not sent. Empty (the
+# default) sends everything. The Wi-Fi feed sets it to "SURICATA " so the
+# checksum and decoder warnings that a capture on the laptop's own adapter
+# produces do not fill the database.
+SKIP_SIGNATURE_PREFIX = os.getenv("SKIP_SIGNATURE_PREFIX", "")
+# Optional: a second Kafka topic for a summary of normal traffic. When TRAFFIC_TOPIC
+# is empty (the default) nothing but alerts is sent. TRAFFIC_TYPES lists which
+# Suricata event types go to it.
+TRAFFIC_TOPIC = os.getenv("TRAFFIC_TOPIC", "")
+TRAFFIC_TYPES = set(t.strip() for t in os.getenv("TRAFFIC_TYPES", "flow,dns,tls").split(",") if t.strip())
 
 # NOTE: delivery is at-least-once. Every time a new eve.json appears (for
 # example after a replay) the whole file is sent, and a restart of this
@@ -15,7 +25,7 @@ EVE_PATH = os.getenv("EVE_PATH", "/logs/eve.json")
 # consumer must therefore remove duplicates.
 
 running = True
-stats = {"lines": 0, "sent": 0, "skipped": 0, "errors": 0}
+stats = {"lines": 0, "sent": 0, "traffic": 0, "skipped": 0, "errors": 0}
 
 
 def stop(signum, frame):
@@ -46,6 +56,16 @@ def connect():
     return None
 
 
+def send(producer, topic, line):
+    while running:
+        try:
+            producer.produce(topic, value=line, on_delivery=on_delivery)
+            return True
+        except BufferError:
+            producer.poll(1)
+    return False
+
+
 def handle_line(producer, raw):
     line = raw.strip()
     if not line:
@@ -56,16 +76,27 @@ def handle_line(producer, raw):
     except ValueError:
         stats["skipped"] += 1
         return
-    if not isinstance(record, dict) or record.get("event_type") != "alert":
+    if not isinstance(record, dict):
         stats["skipped"] += 1
         return
-    while running:
-        try:
-            producer.produce(KAFKA_TOPIC, value=line, on_delivery=on_delivery)
+    kind = record.get("event_type")
+    if kind == "alert":
+        if SKIP_SIGNATURE_PREFIX:
+            sig = (record.get("alert") or {}).get("signature") or ""
+            if sig.startswith(SKIP_SIGNATURE_PREFIX):
+                stats["skipped"] += 1
+                return
+        if send(producer, KAFKA_TOPIC, line):
             stats["sent"] += 1
-            break
-        except BufferError:
-            producer.poll(1)
+    elif TRAFFIC_TOPIC and kind in TRAFFIC_TYPES:
+        # A DNS lookup is logged twice (the question and the answer). Keep the question.
+        if kind == "dns" and (record.get("dns") or {}).get("type") == "answer":
+            stats["skipped"] += 1
+            return
+        if send(producer, TRAFFIC_TOPIC, line):
+            stats["traffic"] += 1
+    else:
+        stats["skipped"] += 1
     producer.poll(0)
 
 
@@ -111,7 +142,7 @@ def follow(producer):
             shown = dict(stats)
             if shown != last_shown:
                 last_shown = shown
-                print("lines read: %(lines)d  alerts sent: %(sent)d  skipped: %(skipped)d  errors: %(errors)d" % shown, flush=True)
+                print("lines read: %(lines)d  alerts sent: %(sent)d  traffic sent: %(traffic)d  skipped: %(skipped)d  errors: %(errors)d" % shown, flush=True)
 
 
 def main():

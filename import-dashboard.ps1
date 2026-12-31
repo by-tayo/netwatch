@@ -1,12 +1,15 @@
 # import-dashboard.ps1
-# Moves netwatch-dashboard.json into C:\Users\tayo\netwatch\grafana and imports it into Grafana.
+# Moves a dashboard file (default netwatch-dashboard.json) into C:\Users\tayo\netwatch\grafana and imports it into Grafana.
+# For the live traffic dashboard run:  .\import-dashboard.ps1 -File netwatch-traffic-dashboard.json
 # The Grafana admin password is read from your local .env file and is never printed.
 # Grafana must be running at http://127.0.0.1:3000.
+
+param([string]$File = 'netwatch-dashboard.json')
 
 $ErrorActionPreference = 'Stop'
 $root     = 'C:\Users\tayo\netwatch'
 $gfDir    = Join-Path $root 'grafana'
-$target   = Join-Path $gfDir 'netwatch-dashboard.json'
+$target   = Join-Path $gfDir $File
 $envFile  = Join-Path $root '.env'
 $base     = 'http://127.0.0.1:3000'
 
@@ -16,16 +19,19 @@ function Say($msg, $color = 'White') { Write-Host $msg -ForegroundColor $color }
 if (-not (Test-Path $root)) { Say "Project folder not found: $root" Red; return }
 if (-not (Test-Path $gfDir)) { New-Item -ItemType Directory -Path $gfDir | Out-Null; Say "Created $gfDir" }
 
-$found = $null
-if (Test-Path $target) {
-    $found = Get-Item $target
-    Say "Dashboard file already in place: $target" Green
+$dlFile = Get-ChildItem -Path (Join-Path $env:USERPROFILE 'Downloads') -Filter ([IO.Path]::GetFileNameWithoutExtension($File) + '*.json') -ErrorAction SilentlyContinue |
+          Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$inPlace = $null
+if (Test-Path $target) { $inPlace = Get-Item $target }
+
+if ($dlFile -and ((-not $inPlace) -or ($dlFile.LastWriteTime -gt $inPlace.LastWriteTime))) {
+    Move-Item -Path $dlFile.FullName -Destination $target -Force
+    Say "Moved the newer $($dlFile.Name) from Downloads to $target" Green
+} elseif ($inPlace) {
+    Say "Using the file already in place: $target" Green
 } else {
-    $found = Get-ChildItem -Path (Join-Path $env:USERPROFILE 'Downloads') -Filter 'netwatch-dashboard*.json' -ErrorAction SilentlyContinue |
-             Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if (-not $found) { Say 'Could not find netwatch-dashboard.json in Downloads or in the grafana folder.' Red; return }
-    Move-Item -Path $found.FullName -Destination $target -Force
-    Say "Moved $($found.Name) to $target" Green
+    Say "Could not find $File in Downloads or in the grafana folder." Red
+    return
 }
 
 # ---------- 2. Check the file is valid JSON ----------

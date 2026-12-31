@@ -1,0 +1,610 @@
+{
+ "__inputs": [
+  {
+   "name": "DS_NETWATCH",
+   "label": "NetWatch Postgres",
+   "description": "The read-only PostgreSQL data source",
+   "type": "datasource",
+   "pluginId": "grafana-postgresql-datasource",
+   "pluginName": "PostgreSQL"
+  }
+ ],
+ "__requires": [
+  {
+   "type": "datasource",
+   "id": "grafana-postgresql-datasource",
+   "name": "PostgreSQL",
+   "version": "1.0.0"
+  },
+  {
+   "type": "panel",
+   "id": "stat",
+   "name": "Stat",
+   "version": ""
+  },
+  {
+   "type": "panel",
+   "id": "table",
+   "name": "Table",
+   "version": ""
+  },
+  {
+   "type": "panel",
+   "id": "timeseries",
+   "name": "Time series",
+   "version": ""
+  }
+ ],
+ "uid": "netwatch-traffic",
+ "title": "NetWatch Live Traffic",
+ "tags": [
+  "netwatch",
+  "suricata",
+  "traffic"
+ ],
+ "description": "Normal traffic from the laptop's Wi-Fi capture next to the real alerts. Connection summaries appear a little after the connection ends.",
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 2,
+ "editable": true,
+ "refresh": "5s",
+ "time": {
+  "from": "now-15m",
+  "to": "now"
+ },
+ "templating": {
+  "list": []
+ },
+ "annotations": {
+  "list": []
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "DNS lookups",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 0,
+    "y": 0
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT count(*) AS \"Lookups\" FROM traffic WHERE $__timeFilter(event_time) AND kind = 'dns'",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "blue"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Secure (TLS) connections started",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 6,
+    "y": 0
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT count(*) AS \"Handshakes\" FROM traffic WHERE $__timeFilter(event_time) AND kind = 'tls'",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "green"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Data in finished connections (MB)",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 12,
+    "y": 0
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT round((COALESCE(sum(bytes_out),0) + COALESCE(sum(bytes_in),0)) / 1048576.0, 1) AS \"MB\" FROM traffic WHERE $__timeFilter(event_time) AND kind = 'flow'",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "purple"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "purple",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Real alerts",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 18,
+    "y": 0
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT count(*) AS \"Alerts\" FROM alerts WHERE $__timeFilter(event_time) AND NOT is_decoder_event AND src_ip IS NOT NULL",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "red"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "DNS lookups and secure connections per minute",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "SELECT $__timeGroupAlias(event_time,'1m'), kind AS metric, count(*) AS value FROM traffic WHERE $__timeFilter(event_time) AND kind IN ('dns','tls') GROUP BY 1,2 ORDER BY 1",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "drawStyle": "bars",
+      "fillOpacity": 40,
+      "lineWidth": 1,
+      "showPoints": "never"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   }
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Data per minute (KB), sent vs received",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "time_series",
+     "rawQuery": true,
+     "rawSql": "SELECT $__timeGroupAlias(event_time,'1m'), round(COALESCE(sum(bytes_out),0)/1024.0) AS \"sent\", round(COALESCE(sum(bytes_in),0)/1024.0) AS \"received\" FROM traffic WHERE $__timeFilter(event_time) AND kind = 'flow' GROUP BY 1 ORDER BY 1",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "drawStyle": "line",
+      "fillOpacity": 40,
+      "lineWidth": 1,
+      "showPoints": "never"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   }
+  },
+  {
+   "id": 7,
+   "type": "table",
+   "title": "Where the laptop is talking to (names from DNS and TLS)",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 0,
+    "y": 12
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT name AS \"Name\", count(*) AS \"Lookups and connections\", max(event_time) AS \"Last seen\" FROM traffic WHERE $__timeFilter(event_time) AND kind IN ('dns','tls') AND name IS NOT NULL GROUP BY name ORDER BY 2 DESC LIMIT 20",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   }
+  },
+  {
+   "id": 8,
+   "type": "table",
+   "title": "Biggest destinations by data (finished connections)",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 12,
+    "y": 12
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "WITH names AS (SELECT dest_ip, max(name) AS name FROM traffic WHERE $__timeFilter(event_time) AND kind = 'tls' AND name IS NOT NULL GROUP BY dest_ip) SELECT host(f.dest_ip) AS \"Destination\", COALESCE(n.name, '-') AS \"Name (TLS)\", count(*) AS \"Connections\", round((COALESCE(sum(f.bytes_out),0) + COALESCE(sum(f.bytes_in),0)) / 1024.0) AS \"KB\" FROM traffic f LEFT JOIN names n ON n.dest_ip = f.dest_ip WHERE $__timeFilter(f.event_time) AND f.kind = 'flow' GROUP BY f.dest_ip, n.name ORDER BY 4 DESC LIMIT 15",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   }
+  },
+  {
+   "id": 9,
+   "type": "table",
+   "title": "Latest lookups and connections",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 0,
+    "y": 21
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT event_time AS \"Time\", kind AS \"Type\", name AS \"Name\", host(dest_ip) AS \"Destination\", dest_port AS \"Port\" FROM traffic WHERE $__timeFilter(event_time) AND kind IN ('dns','tls') ORDER BY event_time DESC LIMIT 40",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   }
+  },
+  {
+   "id": 10,
+   "type": "table",
+   "title": "Connections started from outside (not from this laptop)",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 12,
+    "y": 21
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT event_time AS \"Time\", host(src_ip) AS \"From\", src_port AS \"From port\", dest_port AS \"To port\", proto AS \"Proto\", app_proto AS \"App\", COALESCE(bytes_out,0) + COALESCE(bytes_in,0) AS \"Bytes\" FROM traffic WHERE $__timeFilter(event_time) AND kind = 'flow' AND src_ip IS NOT NULL AND src_port >= 1024 AND src_ip NOT IN (SELECT src_ip FROM traffic WHERE kind IN ('dns','tls') AND src_ip IS NOT NULL AND event_time > now() - interval '24 hours') AND NOT (src_ip << '10.0.0.0/8'::inet OR src_ip << '172.16.0.0/12'::inet OR src_ip << '192.168.0.0/16'::inet OR src_ip << '169.254.0.0/16'::inet OR src_ip << '127.0.0.0/8'::inet OR src_ip << '224.0.0.0/4'::inet OR src_ip << 'fc00::/7'::inet OR src_ip << 'fe80::/10'::inet OR src_ip << 'ff00::/8'::inet OR src_ip = '::1'::inet OR host(src_ip) = '0.0.0.0' OR host(src_ip) = '255.255.255.255') ORDER BY event_time DESC LIMIT 40",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   }
+  },
+  {
+   "id": 11,
+   "type": "table",
+   "title": "Recent alerts",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${DS_NETWATCH}"
+   },
+   "gridPos": {
+    "h": 10,
+    "w": 24,
+    "x": 0,
+    "y": 30
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${DS_NETWATCH}"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT event_time AS \"Time\", host(src_ip) AS \"Source\", host(dest_ip) AS \"Destination\", dest_port AS \"Port\", proto AS \"Proto\", severity AS \"Severity\", signature AS \"Signature\" FROM alerts WHERE $__timeFilter(event_time) AND NOT is_decoder_event AND src_ip IS NOT NULL ORDER BY event_time DESC LIMIT 50",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   }
+  }
+ ]
+}

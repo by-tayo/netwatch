@@ -1,3 +1,4 @@
+﻿# Replace <SENSOR_IP> with the address of your sensor VM before running this script.
 # create-sensor-vm.ps1
 # Creates the Hyper-V VM that will run Suricata for NetWatch, on the LabNAT switch.
 # Run it from an ADMINISTRATOR PowerShell window:
@@ -46,8 +47,8 @@ if ($freeGB -lt 30) {
 }
 
 # ---- warn (but do not stop) if the planned address already answers ----
-if (Test-Connection -ComputerName 10.10.20.50 -Count 1 -Quiet) {
-    Write-Host "Warning: something already answers at 10.10.20.50. Pick a different address when installing Ubuntu."
+if (Test-Connection -ComputerName <SENSOR_IP> -Count 1 -Quiet) {
+    Write-Host "Warning: something already answers at <SENSOR_IP>. Pick a different address when installing Ubuntu."
 }
 
 # ---- build the VM ----
