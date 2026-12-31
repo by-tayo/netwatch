@@ -16,6 +16,8 @@ pcaps/
 eve*.json
 *.log
 
+suricata-logs-wifi/
+
 # Local data folders and Python leftovers
 pgdata/
 grafana-data/
