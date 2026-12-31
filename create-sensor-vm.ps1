@@ -1,9 +1,3 @@
-﻿# Replace <SENSOR_IP> with the address of your sensor VM before running this script.
-# create-sensor-vm.ps1
-# Creates the Hyper-V VM that will run Suricata for NetWatch, on the LabNAT switch.
-# Run it from an ADMINISTRATOR PowerShell window:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\create-sensor-vm.ps1
-
 $ErrorActionPreference = 'Stop'
 
 $vmName     = 'netwatch-sensor'
