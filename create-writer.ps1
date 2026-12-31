@@ -1,5 +1,4 @@
-# create-writer.ps1  -  creates the netwatch_writer database user for the consumer
-# and saves its password in .env. Run it from a saved file, not by pasting.
+
 
 $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
