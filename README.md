@@ -8,6 +8,8 @@ I am building it one stage at a time on a Windows 11 laptop, so each stage is te
 
 A second, optional feed watches this laptop's own Wi-Fi traffic and shows it live next to the alerts. It only sees traffic to and from the laptop it runs on, and it has not caught an attack. See stage 8 below.
 
+A third, optional stage runs Zeek over the saved Wi-Fi capture files, offline, and stores its connection and DNS logs next to the alerts, so an alert can be matched to the connection behind it. See stage 9 below.
+
 Full write-up with screenshots, configuration, and a page on everything that went wrong: https://www.bytayo.com/labs/netwatch/
 
 ## How it works
@@ -46,6 +48,25 @@ dumpcap  ->  30-second .pcap files  ->  Suricata  ->  eve.json  ->  shipper  -> 
 | `traffic-consumer/` | Reads `suricata-traffic` and writes the `traffic` table, skipping duplicates |
 | `grafana/netwatch-traffic-dashboard.json` | The live traffic dashboard: lookups and secure connections per minute, data per minute, destination names, and the alerts |
 
+### Zeek (optional)
+
+```text
+Windows host
+------------------------------------------------------------------------------------------------
+saved .pcap  ->  Zeek (container, no network)  ->  conn.log + dns.log  ->  loader  ->  Kafka  ->  zeek-consumer  ->  Postgres  ->  Grafana
+(30 seconds)     (zeek\zeek.ps1)                   (JSON lines)            (one run)   (zeek-logs)  (two tables)     (zeek_conn, zeek_dns)
+```
+
+| Part | What it does |
+| --- | --- |
+| `zeek/zeek.ps1` | Runs Zeek 9.0.2 (pinned by digest) over one capture file in a throwaway container with no network access, and writes its logs to `zeek-logs/` |
+| `zeek/zeek-batch.ps1` | Does the same for every Wi-Fi capture file inside a time window, skipping files that already have a run |
+| `zeek/add-zeek-db.ps1` | Creates the `zeek_conn` and `zeek_dns` tables (`migrate-zeek.sql`) and the `zeek-logs` Kafka topic |
+| `zeek/add-zeek-pipeline.ps1` | Builds and starts the consumer, then sends one Zeek run (or every run not sent before, with `-Pending`) through Kafka |
+| `zeek-loader/` | A short-lived container that reads a run's `conn.log` and `dns.log` and produces them to Kafka |
+| `zeek-consumer/` | Reads the `zeek-logs` topic and writes the two tables as `netwatch_writer`, skipping duplicates |
+| `grafana/netwatch-zeek-dashboard.json` | Zeek connections and DNS lookups, how connections ended, connection attempts that got no reply, and a table that matches each alert to its Zeek connection by addresses, port and time |
+
 ## Stages
 
 | Stage | What it adds | Status |
@@ -58,6 +79,7 @@ dumpcap  ->  30-second .pcap files  ->  Suricata  ->  eve.json  ->  shipper  -> 
 | 6 | Attack tests against my own lab: a port scan and rapid SSH connections | Done. Both were detected and stored |
 | 7 | The Grafana dashboard, and a pull that starts when I sign in | Done. The sign-in start has not been tried after a real restart |
 | 8 | A live view of this laptop's own Wi-Fi traffic, next to the alerts | Done. It ran for about an hour while I browsed |
+| 9 | Zeek over saved Wi-Fi captures, with its connection and DNS logs stored next to the alerts | Done for offline use. Tested on 17 capture files. Not run live |
 
 ## What is proven and what is not
 
@@ -67,6 +89,8 @@ Proven:
 - The live sensor captured traffic with no dropped packets, and real detections reached the database.
 - An Nmap SYN scan against the sensor raised the `ET SCAN NMAP -sS window 1024` count from 1 to 2 within 30 seconds, and eight quick failed SSH connections raised `ET SCAN Potential SSH Scan` from 0 to 1. Both travelled the whole pipeline.
 - The dashboard's first tile and its Recent alerts table agree: 13 real alerts over 24 hours.
+- Zeek ran offline over 17 capture files of 30 seconds each, and its logs reached Postgres: 789 connection rows and 625 DNS rows, with no unreadable lines. Sending a run a second time added no duplicate rows.
+- The Zeek dashboard matched alerts that fell inside a loaded capture to a Zeek connection by addresses, port and time, and it shows the DNS name behind an alert's destination when a lookup was captured. Alerts in minutes I had not loaded showed no match.
 - The Wi-Fi feed ran for about an hour. Over 100 capture files went through Suricata, DNS lookups and TLS server names reached the dashboard within seconds, and the data volumes followed a few minutes later when connections ended.
 
 Not proven yet:
@@ -75,7 +99,8 @@ Not proven yet:
 - The pull starting at sign-in after a real Windows restart. I started the same scheduled task by hand and it worked.
 - The dashboard separating replayed alerts from live ones. Both are in the same table and the dashboard does not tell them apart yet.
 - Memory use with the live pull and the dashboard running. I measured it only for the replay stage.
-- Any real attack on the laptop. The only alerts the Wi-Fi feed raised were a repeating `ET HUNTING Single NULL Byte Port 443` from the laptop to one cloud address and a Windows connection test. Both have the lowest severity, and I have not yet identified which program sends the first.
+- Any real attack on the laptop. The only alerts the Wi-Fi feed raised were eight `ET HUNTING Single NULL Byte Port 443` alerts and a repeating Windows connection test, all with the lowest severity. Four of the NULL-byte alerts went to addresses in GitHub's published ranges, three to one Google Cloud address, and one to an address that Zeek's DNS log ties to ollama.com. For the one alert on the Google Cloud address that fell inside the captures I loaded, the DNS log names grafana.com. Each looks like a one-byte probe on an idle connection that an app on this laptop keeps open, and a TCP keep-alive is allowed to carry one such byte. I have not read the payload byte, so I have not confirmed that.
+- Zeek on live traffic. I only ran it offline over saved 30-second files, so a connection that spans two files is cut in two and some rows are partial. Matching an alert to a Zeek connection is a best guess from addresses, port and time, because the logs carry no shared connection ID, and it can be wrong or empty.
 - Coverage of the home network. The capture sees only traffic to and from this laptop, because a normal Wi-Fi adapter cannot see other devices' traffic.
 - Unattended use. The capture runs in a console window that pauses if you click in it, and nothing deletes old rows from the `traffic` table yet.
 
@@ -100,6 +125,12 @@ Not proven yet:
 | `traffic-consumer/` | The Kafka-to-Postgres service for the traffic table |
 | `consumer/` | The Kafka-to-Postgres service |
 | `shipper/` | The `eve.json`-to-Kafka service. Optional settings route traffic summaries to a second topic and skip chosen alert names |
+| `zeek/` | The Zeek scripts: run Zeek on a capture, run it on a time window of captures, create the tables and topic, and send runs into Kafka |
+| `docker-compose.zeek.yml` | The Zeek services, behind the `zeek` profile |
+| `migrate-zeek.sql` | Creates the `zeek_conn` and `zeek_dns` tables and their permissions. Safe to run more than once |
+| `zeek-consumer/` | The Kafka-to-Postgres service for the Zeek tables |
+| `zeek-loader/` | The one-shot service that sends a Zeek run into Kafka |
+| `grafana/netwatch-zeek-dashboard.json` | The Zeek dashboard |
 | `suricata-rules/local.rules` | Two test rules, one for ICMP echo requests and one for DNS queries |
 
 ## Getting started
@@ -117,6 +148,12 @@ Not proven yet:
    4. Start the services: `docker compose -f docker-compose.yml -f docker-compose.wifi.yml --profile wifi up -d --build suricata-wifi shipper-wifi traffic-consumer`
    5. Import `grafana/netwatch-traffic-dashboard.json` with `.\import-dashboard.ps1 -File netwatch-traffic-dashboard.json`
    6. To stop: Ctrl+C in the recording window, then `docker compose -f docker-compose.yml -f docker-compose.wifi.yml --profile wifi stop suricata-wifi shipper-wifi traffic-consumer`
+8. To try Zeek on the saved Wi-Fi captures (needs the core stack running, `create-writer.ps1` already run, and capture files in `pcaps\wifi-ready` that `wifi-live.ps1` made):
+   1. Create the tables and the topic: `.\zeek\add-zeek-db.ps1`
+   2. Run Zeek on one capture: `.\zeek\zeek.ps1 -Pcap <full path to a .pcap>`. Or on every capture in a time window, written as `yyyyMMddHHmmss` from the file names: `.\zeek\zeek-batch.ps1 -From <start> -To <end>`
+   3. Send the new runs into Postgres: `.\zeek\add-zeek-pipeline.ps1 -Pending`. Without `-Pending` it sends only the newest run
+   4. Import the dashboard: `.\import-dashboard.ps1 -File netwatch-zeek-dashboard.json`
+   5. To stop the consumer: `docker compose -f docker-compose.yml -f docker-compose.zeek.yml --profile zeek stop zeek-consumer`
 
 ## Security notes
 
@@ -126,4 +163,6 @@ Not proven yet:
 - The decoder warnings Suricata raises on malformed packets are stored but flagged, so they do not look like attacks.
 - Capture files hold the full contents of your own network traffic. They are ignored by git and deleted after 20 minutes. Never commit or share them, or the Suricata logs.
 - The traffic table lists the sites the laptop talks to. Treat it as private, and mask names and addresses in anything you publish.
+- Zeek's logs and the two Zeek tables list the sites and addresses in a capture too. The logs live in `zeek-logs/`, which git ignores. Never upload them, and do not publish screenshots of the Zeek dashboard.
+- Zeek runs in a container with no network access, and its image is pinned by digest so every run uses the same build.
 - Only run attack tests against machines you own.
