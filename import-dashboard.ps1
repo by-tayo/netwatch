@@ -1,3 +1,9 @@
+# import-dashboard.ps1
+# Moves a dashboard file (default netwatch-dashboard.json) into C:\Users\tayo\netwatch\grafana and imports it into Grafana.
+# For the live traffic dashboard run:  .\import-dashboard.ps1 -File netwatch-traffic-dashboard.json
+# The Grafana admin password is read from your local .env file and is never printed.
+# Grafana must be running at http://127.0.0.1:3000.
+
 param([string]$File = 'netwatch-dashboard.json')
 
 $ErrorActionPreference = 'Stop'

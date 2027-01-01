@@ -1,3 +1,9 @@
+# install-pull-task.ps1
+# Creates a Windows scheduled task named NetWatch-Pull that runs pull-sensor.ps1
+# hidden every time you sign in to Windows. It stores no passwords.
+#
+# Plain run:   registers the task only (does not start a second pull).
+# -StartNow:   also starts the task now, but only if no pull is already running.
 
 param([switch]$StartNow)
 
