@@ -1,0 +1,683 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_NETWATCH",
+      "label": "NetWatch Postgres",
+      "description": "The read-only PostgreSQL data source",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "datasource",
+      "id": "grafana-postgresql-datasource",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "stat",
+      "name": "Stat",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "table",
+      "name": "Table",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": ""
+    }
+  ],
+  "uid": "netwatch-zeek",
+  "title": "NetWatch Zeek",
+  "tags": [
+    "netwatch",
+    "zeek"
+  ],
+  "description": "Zeek's connection and DNS logs for the captures loaded so far, with alerts linked to their connection. Lists sites and addresses: keep it on this laptop and never publish screenshots of it.",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": true,
+  "refresh": "",
+  "time": {
+    "from": "now-12h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "source",
+        "label": "Zeek run",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "${DS_NETWATCH}"
+        },
+        "query": "SELECT DISTINCT source FROM zeek_conn WHERE source IS NOT NULL ORDER BY 1",
+        "definition": "SELECT DISTINCT source FROM zeek_conn WHERE source IS NOT NULL ORDER BY 1",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Zeek connections",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS \"Connections\" FROM zeek_conn WHERE $__timeFilter(event_time) AND source IN ($source)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Zeek DNS lookups",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS \"Lookups\" FROM zeek_dns WHERE $__timeFilter(event_time) AND source IN ($source)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Data in Zeek connections (MB)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT round((COALESCE(sum(bytes_out),0) + COALESCE(sum(bytes_in),0)) / 1048576.0, 1) AS \"MB\" FROM zeek_conn WHERE $__timeFilter(event_time) AND source IN ($source)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Alerts that match a Zeek connection",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS \"Alerts with Zeek context\" FROM alerts a WHERE $__timeFilter(a.event_time) AND NOT a.is_decoder_event AND a.src_ip IS NOT NULL AND EXISTS (SELECT 1 FROM zeek_conn c WHERE c.src_ip = a.src_ip AND c.dest_ip = a.dest_ip AND c.dest_port = a.dest_port AND c.event_time BETWEEN a.event_time - interval '2 minutes' AND a.event_time + interval '5 seconds' AND (a.raw->>'src_port' IS NULL OR c.src_port = (a.raw->>'src_port')::int))",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "description": "Real alerts for which Zeek logged the same connection (same addresses and port, close in time)."
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Connections per minute, by service",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(event_time,'1m'), COALESCE(service,'unknown') AS metric, count(*) AS value FROM zeek_conn WHERE $__timeFilter(event_time) AND source IN ($source) GROUP BY 1,2 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 40,
+            "lineWidth": 1,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Data per minute (KB), sent vs received",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(event_time,'1m'), round(COALESCE(sum(bytes_out),0)/1024.0) AS \"sent\", round(COALESCE(sum(bytes_in),0)/1024.0) AS \"received\" FROM zeek_conn WHERE $__timeFilter(event_time) AND source IN ($source) GROUP BY 1 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 40,
+            "lineWidth": 1,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Biggest destinations by data (Zeek)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT host(dest_ip) AS \"Destination\", COALESCE(max(service),'-') AS \"Service\", count(*) AS \"Connections\", round((COALESCE(sum(bytes_out),0) + COALESCE(sum(bytes_in),0)) / 1024.0) AS \"KB\" FROM zeek_conn WHERE $__timeFilter(event_time) AND source IN ($source) GROUP BY dest_ip ORDER BY 4 DESC LIMIT 15",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "How connections ended (connection state)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE(conn_state,'-') AS \"State\", count(*) AS \"Connections\" FROM zeek_conn WHERE $__timeFilter(event_time) AND source IN ($source) GROUP BY 1 ORDER BY 2 DESC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "description": "SF = normal start and finish. S0 = a connection attempt that got no reply (many of these from one address can mean a scan). REJ = refused. OTH = Zeek only saw part of it."
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Most looked-up names (Zeek DNS)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 21
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT query AS \"Name\", count(*) AS \"Lookups\", max(event_time) AS \"Last seen\" FROM zeek_dns WHERE $__timeFilter(event_time) AND source IN ($source) AND query IS NOT NULL GROUP BY query ORDER BY 2 DESC LIMIT 15",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "DNS lookups that did not succeed",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 21
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT event_time AS \"Time\", query AS \"Name\", rcode_name AS \"Result\" FROM zeek_dns WHERE $__timeFilter(event_time) AND source IN ($source) AND rcode_name IS NOT NULL AND rcode_name <> 'NOERROR' ORDER BY event_time DESC LIMIT 20",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "description": "NXDOMAIN means the name does not exist. A burst of odd names can point to malware or a misconfigured program."
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Alerts with their Zeek connection",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 30
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT a.event_time AS \"Alert time\", a.signature AS \"Signature\", host(a.src_ip) AS \"Source\", host(a.dest_ip) AS \"Destination\", a.dest_port AS \"Port\", (SELECT d.query FROM zeek_dns d WHERE host(a.dest_ip) = ANY(d.answers) ORDER BY abs(extract(epoch FROM (a.event_time - d.event_time))) LIMIT 1) AS \"Name (from DNS)\", z.service AS \"Zeek service\", z.conn_state AS \"State\", round(z.duration::numeric, 1) AS \"Seconds\", z.bytes_out AS \"Bytes out\", z.bytes_in AS \"Bytes in\" FROM alerts a LEFT JOIN LATERAL (SELECT c.* FROM zeek_conn c WHERE c.src_ip = a.src_ip AND c.dest_ip = a.dest_ip AND c.dest_port = a.dest_port AND c.event_time BETWEEN a.event_time - interval '2 minutes' AND a.event_time + interval '5 seconds' AND (a.raw->>'src_port' IS NULL OR c.src_port = (a.raw->>'src_port')::int) ORDER BY abs(extract(epoch FROM (a.event_time - c.event_time))) LIMIT 1) z ON true WHERE $__timeFilter(a.event_time) AND NOT a.is_decoder_event AND a.src_ip IS NOT NULL ORDER BY a.event_time DESC LIMIT 50",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "description": "Each real alert next to the connection Zeek recorded for it. Empty cells mean Zeek has no log for that moment (only the captures you loaded are covered). The name comes from the closest Zeek DNS answer that contained the destination address, so it is blank if that lookup was not in a loaded capture."
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Connection attempts that got no reply (state S0)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_NETWATCH}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 40
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_NETWATCH}"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT host(dest_ip) AS \"Destination\", dest_port AS \"Port\", proto AS \"Proto\", count(*) AS \"Attempts\", max(event_time) AS \"Last attempt\" FROM zeek_conn WHERE $__timeFilter(event_time) AND source IN ($source) AND conn_state = 'S0' GROUP BY 1,2,3 ORDER BY 4 DESC LIMIT 15",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "description": "Zeek saw the laptop send but never saw a reply. Local discovery traffic (multicast, device lookups) shows up here and is normal. Many attempts to many different ports on one address would look like a scan."
+    }
+  ]
+}

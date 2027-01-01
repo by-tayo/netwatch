@@ -17,6 +17,7 @@ eve*.json
 *.log
 
 suricata-logs-wifi/
+zeek-logs/
 
 # Local data folders and Python leftovers
 pgdata/

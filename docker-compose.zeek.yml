@@ -1,0 +1,61 @@
+# docker-compose.zeek.yml
+# Add-on for NetWatch: store Zeek's connection and DNS logs in Postgres, through Kafka.
+# It never starts by itself (profile "zeek") and does not change docker-compose.yml.
+#
+# The installer add-zeek-pipeline.ps1 sets the two variables below and runs these for you:
+#   ZEEK_RUN_NAME   the folder name under .\zeek-logs to send (for example wifi_00010_...-20261231-170232)
+#   ZEEK_SOURCE     a label stored with every row (the installer sets it to the run name)
+# Without them the file still loads (so stop and status commands work); the loader just has nothing to send.
+#
+# Start the consumer:
+#   docker compose -f docker-compose.yml -f docker-compose.zeek.yml --profile zeek up -d zeek-consumer
+# Send one Zeek run into Kafka (runs once, then exits):
+#   docker compose -f docker-compose.yml -f docker-compose.zeek.yml --profile zeek run --rm zeek-loader
+# Stop:
+#   docker compose -f docker-compose.yml -f docker-compose.zeek.yml --profile zeek stop zeek-consumer
+#
+# Notes
+# - Kafka publishes no ports, so the loader runs inside the Docker network as a short-lived container.
+# - The Zeek folder is mounted read-only. Loading the same run twice adds no duplicate rows.
+
+services:
+  zeek-consumer:
+    build: ./zeek-consumer
+    profiles: ["zeek"]
+    restart: "no"
+    mem_limit: 128m
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_TOPIC: zeek-logs
+      KAFKA_GROUP: netwatch-zeek
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: netwatch
+      PGUSER: netwatch_writer
+      PGPASSWORD: ${NETWATCH_WRITER_PASSWORD:?Run create-writer.ps1 first}
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - netwatch-net
+
+  zeek-loader:
+    build: ./zeek-loader
+    profiles: ["zeek"]
+    restart: "no"
+    mem_limit: 128m
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_TOPIC: zeek-logs
+      ZEEK_DIR: /zeek-run
+      ZEEK_SOURCE: ${ZEEK_SOURCE:-zeek-offline}
+      LOG_TYPES: "conn,dns"
+    volumes:
+      - ./zeek-logs/${ZEEK_RUN_NAME:-_unset}:/zeek-run:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - netwatch-net
